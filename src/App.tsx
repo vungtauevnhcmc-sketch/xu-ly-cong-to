@@ -39,6 +39,7 @@ export default function App() {
 
   const [formData, setFormData] = useState<Partial<RecordData>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{current: number, total: number} | null>(null);
   
   const [staffList, setStaffList] = useState<{msnv: string, name: string}[]>([]);
   
@@ -54,7 +55,10 @@ export default function App() {
       
       try {
         const json = JSON.parse(text);
-        if (json.status === 'success') {
+        if (Array.isArray(json)) {
+          // Backward compatibility for GAS script that returns raw array
+          setData(json);
+        } else if (json.status === 'success') {
           setData(json.data);
         } else {
           setError(json.message || 'Lỗi khi tải dữ liệu từ Google Apps Script.');
@@ -194,27 +198,27 @@ export default function App() {
   return (
     <div className="flex flex-col h-screen bg-[#f8fafc] text-slate-900 font-sans overflow-hidden">
       {/* Header Section */}
-      <header className="bg-slate-800 text-white px-6 py-3 flex flex-wrap items-center justify-between shadow-md shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-blue-500 rounded-lg">
-            <Activity className="w-6 h-6" />
+      <header className="bg-slate-800 text-white px-4 sm:px-6 py-2 sm:py-3 flex flex-row items-center justify-between shadow-md shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="p-1.5 sm:p-2 bg-blue-500 rounded-lg shrink-0">
+            <Activity className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold leading-tight uppercase">Quản Lý Xử Lý Công Tơ Hư Hỏng PCVT</h1>
-            <p className="text-xs text-slate-400 uppercase tracking-widest hidden sm:block">Theo dõi & Khắc phục hư hỏng thiết bị</p>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-lg font-bold leading-tight uppercase truncate">Quản Lý Xử Lý Công Tơ Hư Hỏng PCVT</h1>
+            <p className="text-[10px] sm:text-xs text-slate-400 uppercase tracking-widest hidden sm:block truncate">Theo dõi & Khắc phục hư hỏng thiết bị</p>
           </div>
         </div>
-        <div className="flex items-center gap-4 mt-4 sm:mt-0">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0 pl-2">
           <div className="hidden sm:block text-right mr-4 border-r border-slate-600 pr-4">
             <p className="text-[10px] text-slate-400">Cập nhật lần cuối</p>
             <p className="text-sm font-mono">{format(new Date(), 'HH:mm:ss - dd/MM/yyyy')}</p>
           </div>
           <button 
             onClick={() => setIsExcelModalOpen(true)}
-            className="bg-green-600 hover:bg-green-500 px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 text-white transition-all shadow-sm"
+            className="hidden sm:flex bg-green-600 hover:bg-green-500 px-3 py-2 sm:px-4 sm:py-2 rounded-lg font-bold text-sm items-center gap-2 text-white transition-all shadow-sm"
           >
             <Upload className="w-4 h-4" />
-            <span className="hidden sm:inline">Cập nhật dữ liệu</span>
+            <span>Cập nhật dữ liệu</span>
           </button>
         </div>
       </header>
@@ -235,7 +239,7 @@ export default function App() {
 
         {gasUrl && !error && (
           <Tabs.Root defaultValue="dashboard" className="flex-1 flex flex-col min-h-0">
-            <Tabs.List className="bg-white border-b border-slate-200 px-6 flex gap-8 shrink-0">
+            <Tabs.List className="bg-white border-b border-slate-200 px-4 sm:px-6 flex gap-4 sm:gap-8 shrink-0">
               <Tabs.Trigger 
                 value="dashboard"
                 className="py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:font-bold outline-none uppercase"
@@ -246,7 +250,7 @@ export default function App() {
                 value="details"
                 className="py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:font-bold outline-none uppercase"
               >
-                Chi Tiết Công Tác
+                CHI TIẾT
               </Tabs.Trigger>
             </Tabs.List>
 
@@ -353,8 +357,8 @@ export default function App() {
                 <div className="flex-grow bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
                 <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-start gap-4 sm:items-center shrink-0">
                   <h3 className="text-xs font-bold text-slate-700 uppercase">Danh sách xử lý</h3>
-                  <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto">
-                    <div className="flex bg-slate-200/50 p-1 rounded-lg">
+                  <div className="flex flex-col xl:flex-row gap-3 w-full sm:w-auto items-stretch">
+                    <div className="flex bg-slate-200/50 p-1 rounded-lg overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none'] shrink-0">
                       <button onClick={() => setFilterStatus('all')} className={cn("px-3 py-1.5 text-[10px] font-bold uppercase rounded-md transition-colors", filterStatus === 'all' ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700")}>
                         Tất cả <span className="ml-1 bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{totalRecords}</span>
                       </button>
@@ -366,23 +370,25 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="flex items-center relative flex-1 sm:flex-none">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
-                      <input 
-                        type="text" 
-                        placeholder="Tìm kiếm nhanh..." 
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="text-xs border rounded-lg pl-7 pr-3 py-2 w-full sm:w-48 focus:ring-2 focus:ring-blue-400 outline-none"
-                      />
+                    <div className="flex items-center gap-2 flex-grow min-w-0">
+                      <div className="relative flex-1 min-w-0">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input 
+                          type="text" 
+                          placeholder="Tìm kiếm khách hàng, mã sổ, công tơ..." 
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          className="text-xs border rounded-lg pl-8 pr-3 py-2 w-full focus:ring-2 focus:ring-blue-400 outline-none h-[34px] shadow-sm"
+                        />
+                      </div>
+                      <button 
+                        onClick={fetchData}
+                        disabled={loading}
+                        className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-slate-200 bg-white shadow-sm shrink-0 h-[34px] w-[34px] flex items-center justify-center"
+                      >
+                        <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
+                      </button>
                     </div>
-                    <button 
-                      onClick={fetchData}
-                      disabled={loading}
-                      className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent"
-                    >
-                      <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
-                    </button>
                   </div>
                 </div>
 
@@ -391,14 +397,14 @@ export default function App() {
                     <thead className="sticky top-0 bg-white shadow-sm z-10">
                       <tr className="text-[10px] text-slate-500 uppercase border-b bg-slate-50">
                         <th className="px-4 py-3 font-semibold whitespace-nowrap">Trạng thái</th>
-                        <th className="px-4 py-3 font-semibold whitespace-nowrap">Mã Sổ</th>
+                        <th className="px-4 py-3 font-semibold whitespace-nowrap hidden sm:table-cell">Mã Sổ</th>
                         <th className="px-4 py-3 font-semibold whitespace-nowrap">Khách Hàng</th>
                         <th className="px-4 py-3 font-semibold whitespace-nowrap">Mã Công Tơ</th>
-                        <th className="px-4 py-3 font-semibold whitespace-nowrap">Ngày Báo</th>
-                        <th className="px-4 py-3 font-semibold whitespace-nowrap text-center">Lần</th>
-                        <th className="px-4 py-3 font-semibold whitespace-nowrap">Người Xử Lý</th>
-                        <th className="px-4 py-3 font-semibold whitespace-nowrap">Ngày Xử Lý</th>
-                        <th className="px-4 py-3 font-semibold max-w-[150px]">Kết Quả</th>
+                        <th className="px-4 py-3 font-semibold whitespace-nowrap hidden sm:table-cell">Ngày Báo</th>
+                        <th className="px-4 py-3 font-semibold whitespace-nowrap text-center hidden md:table-cell">Lần</th>
+                        <th className="px-4 py-3 font-semibold whitespace-nowrap hidden md:table-cell">Người Xử Lý</th>
+                        <th className="px-4 py-3 font-semibold whitespace-nowrap hidden lg:table-cell">Ngày Xử Lý</th>
+                        <th className="px-4 py-3 font-semibold max-w-[150px] hidden lg:table-cell">Kết Quả</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
@@ -433,13 +439,13 @@ export default function App() {
                               {row["TRẠNG THÁI"] || "Đang xử lý"}
                             </span>
                           </td>
-                          <td className="px-4 py-3 font-mono text-xs">{row["MÃ SỔ GHI CHỈ SỐ"]}</td>
+                          <td className="px-4 py-3 font-mono text-xs hidden sm:table-cell">{row["MÃ SỔ GHI CHỈ SỐ"]}</td>
                           <td className="px-4 py-3 max-w-[180px] sm:max-w-[200px]">
                             <div className="font-semibold text-slate-700 truncate" title={String(row["TÊN KHÁCH HÀNG"] || "")}>{row["TÊN KHÁCH HÀNG"]}</div>
                             <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={String(row["ĐỊA CHỈ"] || "")}>{row["ĐỊA CHỈ"]}</div>
                           </td>
                           <td className="px-4 py-3 font-bold text-slate-700 group-hover:text-blue-600 transition-colors">{row["MÃ CÔNG TƠ"]}</td>
-                          <td className="px-4 py-3 text-slate-500 text-xs">
+                          <td className="px-4 py-3 text-slate-500 text-xs hidden sm:table-cell">
                             {(() => {
                               const dStr = String(row["NGÀY BÁO THÔNG TIN"] || "").substring(0, 10);
                               if (dStr.includes('-')) {
@@ -449,7 +455,7 @@ export default function App() {
                               return dStr || '-';
                             })()}
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-4 py-3 text-center hidden md:table-cell">
                             <span className={cn(
                                "px-2 py-0.5 rounded-full text-[10px] font-bold",
                                (Number(row["SỐ LẦN BÁO THÔNG TIN"]) || 1) > 1 ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700"
@@ -457,9 +463,9 @@ export default function App() {
                               {row["SỐ LẦN BÁO THÔNG TIN"] || 1}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-xs">{row["NGƯỜI ĐƯỢC GIAO XỬ LÝ"] || '-'}</td>
-                          <td className="px-4 py-3 text-slate-500 text-xs">{String(row["NGÀY XỬ LÝ"] || "").substring(0, 10) || '-'}</td>
-                          <td className="px-4 py-3 max-w-[150px] truncate text-[11px] text-slate-500" title={row["KẾT QUẢ XỬ LÝ"]}>{row["KẾT QUẢ XỬ LÝ"] || '-'}</td>
+                          <td className="px-4 py-3 text-xs hidden md:table-cell">{row["NGƯỜI ĐƯỢC GIAO XỬ LÝ"] || '-'}</td>
+                          <td className="px-4 py-3 text-slate-500 text-xs hidden lg:table-cell">{String(row["NGÀY XỬ LÝ"] || "").substring(0, 10) || '-'}</td>
+                          <td className="px-4 py-3 max-w-[150px] truncate text-[11px] text-slate-500 hidden lg:table-cell" title={row["KẾT QUẢ XỬ LÝ"]}>{row["KẾT QUẢ XỬ LÝ"] || '-'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -536,11 +542,13 @@ export default function App() {
                   type="file" 
                   accept=".xlsx, .xls"
                   ref={fileInputRef}
-                  onChange={async (e) => {
+                  disabled={isSubmitting}
+                  onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
 
                     setIsSubmitting(true);
+                    setUploadProgress({ current: 0, total: 0 });
                     const reader = new FileReader();
                     reader.onload = async (evt) => {
                       try {
@@ -548,22 +556,43 @@ export default function App() {
                         const wb = xlsx.read(bstr, { type: 'binary' });
                         const wsname = wb.SheetNames[0];
                         const ws = wb.Sheets[wsname];
-                        const excelData = xlsx.utils.sheet_to_json(ws);
+                        const excelData = xlsx.utils.sheet_to_json<any>(ws, { raw: false, defval: "" });
                         
+                        const validData = excelData.filter(row => {
+                           const mcs = String(row["MÃ CÔNG TƠ"] || "").trim();
+                           const maso = String(row["MÃ SỔ GHI CHỈ SỐ"] || "").trim();
+                           return mcs.length > 0 || maso.length > 0;
+                        });
+
+                        if (validData.length === 0) {
+                           alert("Không tìm thấy dữ liệu hợp lệ trong file Excel. Vui lòng kiểm tra lại cấu trúc file!");
+                           setIsSubmitting(false);
+                           setUploadProgress(null);
+                           if (fileInputRef.current) fileInputRef.current.value = '';
+                           return;
+                        }
+
                         let successCount = 0;
                         let failCount = 0;
-                        for (const row of excelData as any[]) {
-                          try {
-                            const res = await fetch(gasUrl, {
-                               method: 'POST',
-                               body: JSON.stringify({ action: 'insert', payload: row })
-                            });
-                            const result = await res.json();
-                            if(result.status === 'success') successCount++;
-                            else failCount++;
-                          } catch(err) {
-                            failCount++;
-                          }
+                        setUploadProgress({ current: 0, total: validData.length });
+                        
+                        const CHUNK_SIZE = 5;
+                        for (let i = 0; i < validData.length; i += CHUNK_SIZE) {
+                          const chunk = validData.slice(i, i + CHUNK_SIZE);
+                          await Promise.all(chunk.map(async (row) => {
+                            try {
+                              const res = await fetch(gasUrl, {
+                                 method: 'POST',
+                                 body: JSON.stringify({ action: 'insert', payload: row })
+                              });
+                              const result = await res.json();
+                              if(result.status === 'success') successCount++;
+                              else failCount++;
+                            } catch(err) {
+                              failCount++;
+                            }
+                          }));
+                          setUploadProgress({ current: Math.min(i + CHUNK_SIZE, validData.length), total: validData.length });
                         }
                         
                         alert(`Cập nhật hoàn tất!\n\nThành công: ${successCount} dòng\nThất bại: ${failCount} dòng`);
@@ -573,6 +602,7 @@ export default function App() {
                          alert("Lỗi khi đọc file Excel " + error);
                       } finally {
                          setIsSubmitting(false);
+                         setUploadProgress(null);
                          if (fileInputRef.current) fileInputRef.current.value = '';
                       }
                     };
@@ -582,19 +612,34 @@ export default function App() {
                   id="excel-upload"
                 />
                 
-                <label 
-                  htmlFor="excel-upload"
-                  className={cn(
-                    "w-full flex items-center justify-center gap-2 py-3 rounded-lg font-bold text-xs transition-colors cursor-pointer border-2 border-dashed",
-                    isSubmitting ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed" : "bg-white text-green-700 border-green-300 hover:border-green-500 hover:bg-green-50 shadow-sm"
-                  )}
-                >
-                  {isSubmitting ? (
-                    <><RefreshCw className="w-4 h-4 animate-spin" /> Đang tải lên...</>
-                  ) : (
-                    <><Upload className="w-4 h-4" /> Chọn file & Tải lên</>
-                  )}
-                </label>
+                {isSubmitting ? (
+                  <div className="w-full flex flex-col justify-center py-2 px-4 rounded-lg bg-slate-50 border-2 border-slate-200 cursor-not-allowed">
+                    <div className="flex justify-between items-center text-xs font-bold text-slate-600 mb-2">
+                      <span>Đang tải lên...</span>
+                      <span>{uploadProgress && uploadProgress.total > 0 ? `${Math.round((uploadProgress.current / uploadProgress.total) * 100)}%` : '0%'}</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                      <motion.div 
+                        className="bg-blue-600 h-2.5 rounded-full" 
+                        initial={{ width: 0 }}
+                        animate={{ width: `${uploadProgress && uploadProgress.total > 0 ? (uploadProgress.current / uploadProgress.total) * 100 : 0}%` }}
+                        transition={{ duration: 0.3 }}
+                      />
+                    </div>
+                    {uploadProgress && uploadProgress.total > 0 && (
+                      <div className="text-[10px] text-slate-400 mt-1.5 text-center">
+                        {uploadProgress.current} / {uploadProgress.total} bản ghi
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <label 
+                    htmlFor="excel-upload"
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-lg font-bold text-xs transition-colors cursor-pointer border-2 border-dashed bg-white text-green-700 border-green-300 hover:border-green-500 hover:bg-green-50 shadow-sm"
+                  >
+                    <Upload className="w-4 h-4" /> Chọn file & Tải lên
+                  </label>
+                )}
               </div>
             </div>
           </Dialog.Content>

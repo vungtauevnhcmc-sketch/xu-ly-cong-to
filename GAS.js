@@ -1,154 +1,123 @@
-// Mã code Google Apps Script (GAS)
-// Vui lòng copy toàn bộ nội dung này và dán vào Google Apps Script của bạn.
-// Cách thực hiện:
-// 1. Mở file Google Sheet của bạn.
-// 2. Chọn Tiện ích mở rộng (Extensions) -> Apps Script.
-// 3. Xóa code cũ và dán toàn bộ code dưới đây vào.
-// 4. Nhấn Deploy -> New Deployment -> Chọn loại là Web App.
-// 5. Execute as: Me. Who has access: Anyone.
-// 6. Nhấn Deploy và copy Web App URL dán vào ứng dụng web.
-
-const SHEET_NAME = 'Trang tính 1'; // Đổi tên trang tính nếu cần
-
 function doGet(e) {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
-  const data = sheet.getDataRange().getValues();
-  
-  if (data.length <= 1) {
-    return ContentService.createTextOutput(JSON.stringify({ status: 'success', data: [] }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0]; // Lấy sheet đầu tiên
+  var data = sheet.getDataRange().getDisplayValues();
+  var headers = data[0];
+  var rows = data.slice(1);
 
-  const headers = data[0];
-  const rows = data.slice(1);
-  const result = rows.map(row => {
-    let obj = {};
-    headers.forEach((header, index) => {
-      obj[header] = row[index];
+  // Parse dòng thành objects
+  var result = rows.map(function(row) {
+    var obj = {};
+    headers.forEach(function(header, i) {
+      obj[header] = row[i];
     });
     return obj;
   });
 
   return ContentService.createTextOutput(JSON.stringify({ status: 'success', data: result }))
-    .setMimeType(ContentService.MimeType.JSON)
-    .setHeader("Access-Control-Allow-Origin", "*");
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
+  // Dùng ScriptLock để tránh vấn đề ghi đè khi gửi nhiều dòng Excel cùng lúc (concurrent requests)
+  var lock = LockService.getScriptLock();
+  
+  // Chờ tối đa 30s để có quyền ghi, chống đụng độ
+  if (!lock.tryLock(30000)) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Hệ thống đang bận, vui lòng thử lại sau!' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
-    const params = JSON.parse(e.postData.contents);
-    const action = params.action; // 'insert' or 'update'
-    const payload = params.payload;
+    var body = JSON.parse(e.postData.contents);
+    var action = body.action;
+    var payload = body.payload;
 
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    var data = sheet.getDataRange().getDisplayValues();
+    var headers = data[0];
+
+    // XỬ LÝ: TẢI EXCEL (THÊM HOẶC CẬP NHẬT LẦN BÁO)
     if (action === 'insert') {
-      return handleInsert(sheet, payload);
+      var maCongToIdx = headers.indexOf('MÃ CÔNG TƠ');
+      var maSoIdx = headers.indexOf('MÃ SỔ GHI CHỈ SỐ');
+      var existsRowIdx = -1;
+
+      // Cố gắng tìm dòng trùng mã công tơ và mã sổ để xem có phải lỗi lặp lại hay không
+      for (var i = 1; i < data.length; i++) {
+        if (String(data[i][maCongToIdx]).trim() === String(payload['MÃ CÔNG TƠ']).trim() && 
+            String(data[i][maSoIdx]).trim() === String(payload['MÃ SỔ GHI CHỈ SỐ']).trim()) {
+          existsRowIdx = i + 1; // +1 vì index 0 của data array = row 1 (headers), data index i = row (i+1)
+          break;
+        }
+      }
+
+      if (existsRowIdx > -1) {
+        // RECORD CŨ -> Tăng [SỐ LẦN BÁO THÔNG TIN] & Đổi trạng thái -> [Đang xử lý]
+        var soLanIdx = headers.indexOf('SỐ LẦN BÁO THÔNG TIN');
+        var currentSoLan = sheet.getRange(existsRowIdx, soLanIdx + 1).getValue();
+        currentSoLan = (Number(currentSoLan) || 1) + 1;
+
+        headers.forEach(function(header, index) {
+          // Chỉ cập nhật các field gửi bằng Excel (báo lỗi mới), không ghi đè mất người đã xử lý hoặc kết quả (trừ khi thiết lập lại tuỳ nhu cầu)
+          if (payload[header] !== undefined && payload[header] !== '' && header !== 'SỐ LẦN BÁO THÔNG TIN') {
+            sheet.getRange(existsRowIdx, index + 1).setValue(payload[header]);
+          }
+        });
+        
+        sheet.getRange(existsRowIdx, soLanIdx + 1).setValue(currentSoLan);
+        sheet.getRange(existsRowIdx, headers.indexOf('TRẠNG THÁI') + 1).setValue('Đang xử lý'); // Mở lại trạng thái để đi xử lý
+        sheet.getRange(existsRowIdx, headers.indexOf('KẾT QUẢ XỬ LÝ') + 1).setValue(''); // Xoá kết quả xử lý cũ
+        
+      } else {
+        // KHÔNG TỒN TẠI -> Append Record mới
+        var newRow = headers.map(function(header) {
+          if (header === 'SỐ LẦN BÁO THÔNG TIN') return 1;
+          if (header === 'TRẠNG THÁI') return 'Đang xử lý';
+          return payload[header] !== undefined ? payload[header] : '';
+        });
+        sheet.appendRow(newRow);
+      }
+
+      return ContentService.createTextOutput(JSON.stringify({ status: 'success' }))
+        .setMimeType(ContentService.MimeType.JSON);
+
+    // XỬ LÝ: CẬP NHẬT (SAU KHI ĐI XỬ LÝ NGOÀI HIỆN TRƯỜNG VÀ VỀ LƯU KẾT QUẢ)
     } else if (action === 'update') {
-      return handleUpdate(sheet, payload);
-    } else {
-      return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Action not valid' }))
-        .setMimeType(ContentService.MimeType.JSON)
-        .setHeader("Access-Control-Allow-Origin", "*");
-    }
-  } catch (error) {
-    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: error.toString() }))
-      .setMimeType(ContentService.MimeType.JSON)
-      .setHeader("Access-Control-Allow-Origin", "*");
-  }
-}
+      var maCongToIdx = headers.indexOf('MÃ CÔNG TƠ');
+      var maSoIdx = headers.indexOf('MÃ SỔ GHI CHỈ SỐ');
+      var existsRowIdx = -1;
 
-function handleInsert(sheet, payload) {
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  
-  // Tìm xem có tồn tại Mã công tơ và Mã sổ ghi chỉ số không
-  const maCongToColIndex = headers.indexOf('MÃ CÔNG TƠ');
-  const maSoColIndex = headers.indexOf('MÃ SỔ GHI CHỈ SỐ');
-  const soLanBaoColIndex = headers.indexOf('SỐ LẦN BÁO THÔNG TIN');
-
-  let rowIndexToUpdate = -1;
-  let currentSoLanBao = 0;
-
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][maCongToColIndex] == payload['MÃ CÔNG TƠ'] && data[i][maSoColIndex] == payload['MÃ SỔ GHI CHỈ SỐ']) {
-      rowIndexToUpdate = i + 1; // 1-based index cho sheet
-      currentSoLanBao = parseInt(data[i][soLanBaoColIndex]) || 0;
-      break;
-    }
-  }
-
-  if (rowIndexToUpdate !== -1) {
-    // Nếu tồn tại thì tăng SỐ LẦN BÁO THÔNG TIN
-    sheet.getRange(rowIndexToUpdate, soLanBaoColIndex + 1).setValue(currentSoLanBao + 1);
-    
-    // Cập nhật thêm các trường khác nếu cần thiết (cột 1 đến 12)
-    headers.forEach((header, index) => {
-      if (payload[header] !== undefined && header !== 'SỐ LẦN BÁO THÔNG TIN' && header !== 'TRẠNG THÁI' && header !== 'KẾT QUẢ XỬ LÝ' && header !== 'NGƯỜI ĐƯỢC GIAO XỬ LÝ' && header !== 'NGÀY XỬ LÝ') {
-        sheet.getRange(rowIndexToUpdate, index + 1).setValue(payload[header] !== null ? payload[header] : "");
+      for (var j = 1; j < data.length; j++) {
+        if (String(data[j][maCongToIdx]).trim() === String(payload['MÃ CÔNG TƠ']).trim() && 
+            String(data[j][maSoIdx]).trim() === String(payload['MÃ SỔ GHI CHỈ SỐ']).trim()) {
+          existsRowIdx = j + 1;
+          break;
+        }
       }
-    });
 
-    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: 'Record updated (count incremented)' }))
-      .setMimeType(ContentService.MimeType.JSON)
-      .setHeader("Access-Control-Allow-Origin", "*");
-  } else {
-    // Nếu không tồn tại thì thêm dòng mới
-    let newRow = new Array(headers.length).fill("");
-    payload['SỐ LẦN BÁO THÔNG TIN'] = 1;
-    payload['TRẠNG THÁI'] = payload['TRẠNG THÁI'] || 'Chưa xử lý';
-    
-    headers.forEach((header, index) => {
-       if (payload[header] !== undefined) {
-          newRow[index] = payload[header];
-       }
-    });
-    
-    sheet.appendRow(newRow);
-    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: 'New record added' }))
-      .setMimeType(ContentService.MimeType.JSON)
-      .setHeader("Access-Control-Allow-Origin", "*");
-  }
-}
-
-function handleUpdate(sheet, payload) {
-  // payload cần có MÃ SỔ GHI CHỈ SỐ và MÃ CÔNG TƠ để định danh record, cộng với dữ liệu cần update
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  
-  const maCongToColIndex = headers.indexOf('MÃ CÔNG TƠ');
-  const maSoColIndex = headers.indexOf('MÃ SỔ GHI CHỈ SỐ');
-  
-  let rowIndexToUpdate = -1;
-
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][maCongToColIndex] == payload['MÃ CÔNG TƠ'] && data[i][maSoColIndex] == payload['MÃ SỔ GHI CHỈ SỐ']) {
-      rowIndexToUpdate = i + 1;
-      break;
-    }
-  }
-
-  if (rowIndexToUpdate !== -1) {
-    headers.forEach((header, index) => {
-      if (payload[header] !== undefined) {
-         // Fix format ngày tháng nếu cần
-         sheet.getRange(rowIndexToUpdate, index + 1).setValue(payload[header] !== null ? payload[header] : "");
+      if (existsRowIdx > -1) {
+        headers.forEach(function(header, index) {
+          if (payload[header] !== undefined) {
+             sheet.getRange(existsRowIdx, index + 1).setValue(payload[header]);
+          }
+        });
+        return ContentService.createTextOutput(JSON.stringify({ status: 'success' }))
+          .setMimeType(ContentService.MimeType.JSON);
+      } else {
+         return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Không tìm thấy bản ghi để cập nhật' }))
+          .setMimeType(ContentService.MimeType.JSON);
       }
-    });
-    
-    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: 'Record updated' }))
-      .setMimeType(ContentService.MimeType.JSON)
-      .setHeader("Access-Control-Allow-Origin", "*");
-  } else {
-    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Record not found' }))
-      .setMimeType(ContentService.MimeType.JSON)
-      .setHeader("Access-Control-Allow-Origin", "*");
-  }
-}
+    }
 
-function doOptions(e) {
-  return ContentService.createTextOutput("")
-    .setMimeType(ContentService.MimeType.TEXT)
-    .setHeader("Access-Control-Allow-Origin", "*")
-    .setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
-    .setHeader("Access-Control-Allow-Headers", "Content-Type");
+    // Default error
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Action không hợp lệ!' }))
+      .setMimeType(ContentService.MimeType.JSON);
+
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    // Luôn nhả khoá (unlock) kết thúc quá trình
+    lock.releaseLock();
+  }
 }
