@@ -1,0 +1,6 @@
+{
+  "name": "PCVT Meter Tracking",
+  "description": "Quản lý và theo dõi công tác xử lý, khắc phục công tơ hư hỏng của PCVT.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
